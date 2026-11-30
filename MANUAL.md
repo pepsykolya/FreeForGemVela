@@ -1,4 +1,4 @@
-# FreeForGemVela (ffgv) 0.4.6 — user manual
+# FreeForGemVela (ffgv) 0.5.0 — user manual
 
 A step-by-step guide for people who have never mined VELA before. Русская версия — [MANUAL.ru.md](MANUAL.ru.md).
 
@@ -79,12 +79,15 @@ encrypted archive. Restore with `vela-cli restorewallet "main" /path/to/backup.d
 - Windows 10/11 x64, HiveOS, or a 64-bit Linux with glibc.
 - **AMD (new in 0.4.4, Windows first):** a Radeon RX 6800 / 6800 XT / 6900 XT / 6950 XT (Navi 21) with the Adrenalin driver instead of the NVIDIA driver - see section 4a.
 - Clock control and undervolt need administrator rights (Windows) or root (Linux; HiveOS already runs miners as root).
+- **PoI v4 (Fork-M, block 15,000, new in 0.5.0):** NVIDIA sm_75 or newer with **6.5 GB of VRAM or more** (see section 4d); about 1.2 GB more disk for the VIR model `sd-turbo-int.vir`.
 - About 1.2 GB of disk for the model `sd-turbo-int.poisd`. If the file is not there at the start, `ffgv` itself downloads it from
   https://huggingface.co/valereseach/vela-sd-turbo-int-v2 (mirror: https://dl.ariabrain.com/vela-dl/sd-turbo-int.poisd),
   continues a broken download and checks sha256 `ba38ab96b3398e22ea631d8a457350f91833e57463199d063663308513651f36` before it uses the file (0.4.4; the start scripts and
   HiveOS did it before). `--no-model-download` turns it off.
 
 ## 4. Speed and power
+
+**New in 0.5.0:** at block 15,000 the chain switches to PoI v4; a v4 attempt costs about 2.3-2.6 times a v2 attempt (section 4d). The speeds below are v2 (before the fork).
 
 | GPU (power limit) | mode | auto-UV | clocks the miner set | inf/s | W | inf/s/W |
 |---|---|---|---|---|---|---|
@@ -131,6 +134,34 @@ RTX 3080 Ti: Windows 10, driver 591.59, the Windows package started with `start.
 7601 / 7604 and AriaPool; the same 3-minute API average (4–5 minutes for the points without auto-UV, 31.10.2026). The
 memory search of `speed` / `balance` found no gain on its GDDR6X and kept +0.
 
+### 4d. Vela Fork-M / PoI v4 (new in 0.5.0)
+
+At mainnet block 15,000 (about 4-5 December 2026) VELA moves from payload v2 to v4 ("Fork-M", "zkml-lite"). The miner follows the **job**, not the height: a stratum notify or a node
+template says which rules it uses. A v2 job is mined exactly as in 0.4.6; a v4 job with the new code. **0.4.6 and older pause at the fork: update before it.**
+
+- **What v4 asks of a miner.** The block hash also commits to R, a hash over the 9,415 intermediate tensors of the model run; the header version becomes `0x200a0000`; the model is the VIR form
+  of the same weights (`sd-turbo-int.vir`, model hash `4539e064...e6ad`). Every attempt must produce all the tensors' digests, so it takes longer: measured attempt time v4 against v2 is
+  **0.058 s against 0.025 s on an RTX 4070 Laptop (2.3x) and 0.072 s against 0.0278 s on an RTX 3070 (2.6x)**. That comes from the rule of the chain, not from the miner; the network
+  difficulty readjusts for everybody. The `inf/s` of `ffgv` is still attempts per second; the log line shows `[PoI v4]` while a v4 job is mined.
+- **Requirements.** NVIDIA, sm_75 or newer, at least 6500 MiB of VRAM (the v4 trace context adds about 3.6 GB to the v2 engine: ~6.1 GB in total on an RTX 3070). Turing (CMP 50HX) runs the bit-exact trace
+  path (checked on a CMP 50HX; much slower, about 2.5-3x slower than Ampere). Cards under ~6.5 GB cannot mine v4; there are no sm_80 / sm_90 binaries (A100 / H100). AMD cards stay on v2 and idle on a v4 job (`/summary` says why).
+- **One lane per card for v4.** The v4 context (~3.6 GB) must not share the card with a second v2 lane, so a v4-capable card gets **1 lane in automatic mode** from the start (the +5 % of two v2 lanes
+  on an RTX 3070 / 4070 Ti / CMP is given up on purpose: the fork is days away, and the engine does not hand the memory of a retired lane back: on an 8 GB card the v4 context then ran at half speed). At the first v4 job
+  lane 0 checks that about 3 GB are free, runs the v4 self-test (x0 and R of three reference vectors, byte for byte) and logs the real attempts/s. `--lanes 2` by hand is honoured (the extra lane retires at the first v4 job with a WARNING:
+  restart with `--lanes 1`). If the memory is not there or the engine runs out of memory, the card logs `v4 unavailable on this GPU: <reason>`, idles on v4 jobs, mines v2 jobs, and tries again every 30 s;
+  it never crashes or loops.
+- **The model.** `sd-turbo-int.vir`, 1,187,715,968 bytes, sha256 `80c548386b613378cd6377319e28c38e8881487551ea6606611ed189381ddf17`, from `https://vela.suprnova.cc/dl/sd-turbo-int.vir`. Without `--model` the miner takes it from the folder of the `.poisd`
+  (downloading it there when it is missing: resume, size and sha256 checked, a wrong file is deleted). `--vir-url URL` another source, `--no-vir` do not use / download it (v2 only), `--no-model-download`
+  no downloads at all, `--model FILE.vir` use exactly this file (a file that is not the pinned one is refused). The same file serves v2, so one model is enough after the download.
+- **Pools.** Suprnova works (stratum "v1.2": the share carries `r_hex`; the pool builds the block and the proof). **AriaPool and solo (node RPC) are paused on a v4 block**: the miner would have to attach
+  a zkml proof, which 0.5.0 cannot build; the log says `needs the zkml proof (ZML1), not implemented yet`. List suprnova among your `--pool` entries (failover moves there by itself) or stay on v2 pools until then.
+- **Checks.** The v4 self-test also runs every 5 minutes while a v4 job is mined; every share is re-run alone before it is sent and x0 AND R must match (cost: one attempt per share, 0.05 % of the time
+  at share difficulty 2048). A failure stops v4 on that card and never sends a wrong share.
+- **API.** `v4` in `/` and `/summary`: `supported`, `reason` (why not: "no .vir", "needs sm_75+", "not enough VRAM"), `vir_model`, `job_poi_version`, `gpus[]`; `hashrate.poi_version`;
+  `pool.expected_share_interval_s` (share difficulty / inf/s: how long one share takes at the present speed); metric `ffgv_v4_supported`.
+- **Environment.** The engine reads developer variables (`VT_*`, `VG_*`): do not set them; the miner prints a WARNING at the start if one is set.
+- **Not in 0.5.0:** the proof builder (AriaPool / solo on v4), AMD on v4, auto-lane tables and clock presets measured for v4 (they were measured on v2; auto-undervolt is judged by the canaries, not by inf/s).
+
 ### 4c. Batch size per card (0.4.6)
 
 `--batch 0` (the default) picks the batch of one lane per card: 8 on Ampere, 6 on Ada, 16 on a CMP 50HX with 10 GB, fewer on small cards. One exception
@@ -140,6 +171,8 @@ miner 5.4 GB plus the desktop) and falls back to the usual batch 8 when less tha
 default until measured. `--batch N` always wins.
 
 ### 4b. Lanes: two batches at once on one card (`--lanes`, `--lane-sync`, 0.4.6)
+
+**0.5.0 defaults to ONE lane on a card that can mine PoI v4** (the VIR model is loaded and the card has 6.5 GB or more): the automatic 2-lane choice of the table below applies to v2-only runs (a `.poisd` model, or a card that cannot mine v4). `--lanes 2` restores the 0.4.6 behaviour while the fork is not yet active (measured +5-6 % on an RTX 3070: 36.5 against 34.4 inf/s). At the first v4 job with `--lanes 2` the miner logs a WARNING, the extra lane retires and v4 goes on with one lane: on an RTX 3070 it ran at full speed (13.3 inf/s, 0 rejected shares); the engine does not give the retired lane's memory back, so on an 8 GB card with a display (an RTX 4070 Laptop) v4 ran at half speed or did not fit: restart with `--lanes 1` before the fork.
 
 A *lane* is one stream of batches on the GPU. A second lane fills the idle tail of every wave of the first one, so it helps cards that one batch does
 not fill completely. It costs VRAM (about 1.5-2.5 GB per extra lane), some host RAM (about 65 MB per extra lane on a HiveOS rig) and a little power, and a new job is
@@ -282,8 +315,8 @@ results on the RX 6800 XT (the miner checks them at every start), and every shar
 
 ## 5. Windows
 
-1. Download `ffgv-0.4.6-windows-x64.zip` and check its SHA256 against the release page
-   (PowerShell: `Get-FileHash .\ffgv-0.4.6-windows-x64.zip`).
+1. Download `ffgv-0.5.0-windows-x64.zip` and check its SHA256 against the release page
+   (PowerShell: `Get-FileHash .\ffgv-0.5.0-windows-x64.zip`).
 2. Unpack it to a folder **without spaces or non-English letters**, e.g. `C:\FreeForGemVela`.
 3. Right-click `start.bat` → **Edit** and set:
    - `WALLET` — **your** address. The example address in the file is the developer's; the script warns you if you keep it.
@@ -320,7 +353,7 @@ A ready flight sheet to paste with *Import from Clipboard* is in [HIVEOS.md](HIV
 | field | value |
 |---|---|
 | Miner name | `ffgv-hive` (filled in automatically after the URL) |
-| Installation URL | `https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.4.6/ffgv-hive-0.4.6.tar.gz` |
+| Installation URL | `https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/ffgv-hive-0.5.0.tar.gz` |
 | Hash algorithm | `vela` |
 | Wallet and worker template | `%WAL%.%WORKER_NAME%` |
 | Pool URL | e.g. `stratum+ssl://vela.suprnova.cc:7604` — several separated by spaces = backups |
@@ -328,8 +361,9 @@ A ready flight sheet to paste with *Import from Clipboard* is in [HIVEOS.md](HIV
 | Extra config arguments | e.g. `--mode balance` |
 
 3. **Apply Changes**, then apply the flight sheet to your rig.
-4. On the first start the rig downloads the model into `/hive/miners/custom/vela-model` (once per rig, sha256 checked).
-   If the rig has no internet access to Hugging Face, copy `sd-turbo-int.poisd` there by hand.
+4. On the first start the rig downloads the model into `/hive/miners/custom/vela-model` (once per rig, sha256 checked), and since 0.5.0 also the VIR model
+   `sd-turbo-int.vir` from `https://vela.suprnova.cc/dl/sd-turbo-int.vir` (needed for PoI v4 at block 15,000; it also serves v2 and is used when it passes its size and sha256 check; a failed download is not fatal: v2 only).
+   If the rig has no internet access, copy `sd-turbo-int.poisd` and `sd-turbo-int.vir` there by hand. A `--model FILE` in "Extra config arguments" wins over all of this.
 5. The dashboard shows speed per GPU (1 "hash" = 1 inference), temperatures, fans and accepted / rejected shares.
    Miner log: `miner log` in the HiveOS shell, or `/var/log/miner/ffgv-hive/ffgv-hive.log`.
 
@@ -378,8 +412,8 @@ driver version with `nvidia-driver-update` and reboot. The speed table and the C
 ## 7. Linux without HiveOS
 
 ```
-tar xzf ffgv-0.4.6-linux-x86_64.tar.gz
-cd ffgv-0.4.6
+tar xzf ffgv-0.5.0-linux-x86_64.tar.gz
+cd ffgv-0.5.0
 ./ffgv --selftest                # engine check: test vector + 56 consensus canaries; the first start downloads the model (1.19 GB,
                                  # sha256 checked) next to ffgv when it is not there (by hand: wget the Hugging Face link, sha256sum ba38ab96...1f36)
 sudo CUDA_DEVICE_ORDER=PCI_BUS_ID ./ffgv --pool stratum+ssl://vela.suprnova.cc:7604 \
@@ -398,9 +432,9 @@ Description=FreeForGemVela
 After=network-online.target
 
 [Service]
-WorkingDirectory=/opt/ffgv-0.4.6
+WorkingDirectory=/opt/ffgv-0.5.0
 Environment=CUDA_DEVICE_ORDER=PCI_BUS_ID
-ExecStart=/opt/ffgv-0.4.6/ffgv --pool stratum+ssl://vela.suprnova.cc:7604 --pool http://159.69.194.46:3349 --user vela1YOURADDRESS.rig1 --model /opt/ffgv-0.4.6/sd-turbo-int.poisd --mode balance --api-port 4078 --no-color
+ExecStart=/opt/ffgv-0.5.0/ffgv --pool stratum+ssl://vela.suprnova.cc:7604 --pool http://159.69.194.46:3349 --user vela1YOURADDRESS.rig1 --model /opt/ffgv-0.5.0/sd-turbo-int.poisd --mode balance --api-port 4078 --no-color
 Restart=always
 RestartSec=15
 
@@ -422,7 +456,7 @@ Two pools are live on VELA mainnet (velaresearch.ai/docs): AriaPool and suprnova
 | suprnova `stratum+tcp://vela.suprnova.cc:7602` | stratum | fixed 2048 | yes, 0 rejected |
 | suprnova `stratum+tcp://vela.suprnova.cc:7603` | stratum | fixed 16384 (for big rigs) | yes, 0 rejected |
 | suprnova `stratum+ssl://vela.suprnova.cc:7604` | stratum over TLS | vardiff, as 7601 | yes (Linux and Windows), 0 rejected |
-| solo, your node `http://USER:PASS@127.0.0.1:19732` | node RPC (getblocktemplate) | network difficulty | template and block assembly checked |
+| solo, your node `http://USER:PASS@127.0.0.1:19732` | node RPC (getblocktemplate) | network difficulty | template and block assembly checked (before block 15,000; **paused on PoI v4**, section 4d) |
 | AriaPool `http://159.69.194.46:3349` | HTTP JSON-RPC | vardiff on the pool side (new worker starts at 8000) | yes, 0 rejected |
 
 **AriaPool** — https://pool.ariabrain.com/vela.html
@@ -490,7 +524,7 @@ in it, only GET / HEAD, no CORS:
 - `/` — the JSON that HiveOS h-stats reads (unchanged since 0.3):
 
 ```
-{"version":"0.4.6","engine":"vg-...","uptime":1193,"mode":"balance","pool":"http://159.69.194.46:3349",
+{"version":"0.5.0","engine":"vg-...","uptime":1193,"mode":"balance","pool":"http://159.69.194.46:3349",
  "difficulty":4151.3,"total_inf_s":34.93,"accepted":2,"rejected":0,"stale":0,
  "gpus":[{"gpu":0,"bus":"0000:08:00.0","name":"NVIDIA GeForce RTX 3070","inf_s":34.93,"attempts":41208,"found":2,
           "accepted":2,"rejected":0,"integrity_errors":0,"canary_errors":0,"alive":true,"error":null,
@@ -627,6 +661,9 @@ lock or the power limit, the miner sets its own again within ~10 s (at most 4 ti
 | symptom | what to do |
 |---|---|
 | `no model` / download fails / sha256 differs | From 0.4.4 `ffgv` downloads a missing model itself (a break is continued at the next start, a wrong file is refused). If the machine cannot reach Hugging Face or the mirror: download `sd-turbo-int.poisd` by hand from the Hugging Face link (or the mirror) and put it next to `ffgv` (Windows) or into `/hive/miners/custom/vela-model` (HiveOS). Size must be 1 187 585 285 bytes. |
+| `v4 unavailable on this GPU: ...` | Less than ~3 GB of VRAM free next to the first lane (close other programs on the card; v2 lanes retire by themselves at the first v4 job) or an out-of-memory in the engine; the card retries every 30 s. `/summary` `v4.gpus[].reason` has the text. |
+| `PoI v4 ... paused` / `needs the zkml proof` | AriaPool or solo on a v4 block: not supported in 0.5.0, use suprnova. |
+| `WARNING: engine developer / tuning variable(s) set` | Remove the `VT_*` / `VG_*` variables from the environment: they change the kernels. |
 | `WALLET is still the developer address` | Put your own `vela1...` address into `start.bat`. |
 | `WALLET does not look like a VELA address` | Use the full lower-case `vela1...` address, no spaces. |
 | CUDA error at start, `driver version is insufficient` | Update the NVIDIA driver (R525+, RTX 50: R570+). |

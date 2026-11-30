@@ -6,6 +6,37 @@ byte for byte equal to the VELA node's own CPU code). Each engine round was meas
 before it on the same cards, so the steps below are exact; the series of different rounds used slightly different
 bench scripts (±1%).
 
+## 0.5.0 — 2026-11-30
+
+**Vela Fork-M (PoI payload v4, "zkml-lite") support.** At mainnet block 15,000 (about 4-5 December 2026) the VELA chain moves from payload v2 to v4. 0.5.0 mines both:
+before the fork it behaves exactly as 0.4.6 (same code path, same share format); after it, a v4 job is mined with the new code. A miner older than 0.5.0 pauses at the fork
+(0.4.6 says so in the log and the API) and must be updated.
+
+How v4 works, and what it costs:
+- The block hash now also commits to R, a hash over the 9,415 intermediate tensors ("leaf digests") of the model run, so every attempt must produce all of them: hashPoI =
+  TaggedHash("POI/out5")(seed || x0 || R); the header version becomes 0x200a0000 and the seed uses the model hash of the VIR form of the same weights
+  (`4539e064...e6ad`). The rules of a job (PoI version, header version, model hash) are taken from the job itself (stratum notify / node template), never from the block height,
+  so a reorg across 15,000 cannot mix the two rule sets.
+- Speed: a v4 attempt is slower by the chain rule itself (more work per inference), not by the miner. Measured attempt time, v4 against v2: RTX 4070 Laptop **0.058 s against 0.025 s**
+  (2.3x), RTX 3070 **0.072 s against 0.0278 s** (2.6x). The network difficulty readjusts for every miner. The miner's `inf/s` keeps meaning attempts per second.
+- Requirements for v4: an NVIDIA GPU of sm_75 or newer with **at least 6500 MiB of VRAM** (the v4 trace context adds ~3.6 GB to the v2 engine; ~6.1 GB in total on an RTX 3070);
+  **one lane per card for v4**: 0.5.0 defaults to one lane on a v4-capable card; `--lanes 2` restores the 0.4.6 behaviour while the fork is not yet active (measured +5-6 % on an RTX 3070); the +5 % of two v2 lanes on an RTX 3070 / 4070 Ti / CMP is given up in automatic mode: the engine does not hand the memory of a retired lane back and the v4 context then ran at half speed on an 8 GB card; `--lanes 2` by hand is honoured with a WARNING at the first v4 job); AMD cards keep mining
+  v2 only and idle on a v4 job. The v4 path was measured on an RTX 4070 Laptop (sm_89) and an RTX 3070 / RTX 3080 Ti by the engine tests; Turing (CMP 50HX) runs the bit-exact trace path (checked on a CMP 50HX; much slower, about 2.5-3x slower than Ampere; the tuned engine-kernel path on Turing is untested on hardware: 0.5.1). Cards under ~6.5 GB cannot mine v4; there are no sm_80 / sm_90 binaries (A100 / H100).
+- Pools: **suprnova** (stratum "v1.2": the share of a v4 job carries `r_hex`; the pool rebuilds the block and builds the proof) works. **AriaPool and solo (node RPC) are paused on a v4 block**:
+  a block there needs the zkml proof (ZML1) from the miner, which 0.5.0 cannot build yet; the log and `/summary` say so, and with several `--pool` entries the usual failover moves to suprnova.
+- The model: the VIR form of the same weights, `sd-turbo-int.vir` (1,187,715,968 bytes, sha256 `80c548386b613378cd6377319e28c38e8881487551ea6606611ed189381ddf17`), downloaded from `https://vela.suprnova.cc/dl/sd-turbo-int.vir` next to the `.poisd`
+  (resume, size and sha256 checked, a wrong file is rejected and deleted; `--vir-url URL` changes the source, `--no-vir` skips it, `--no-model-download` turns all downloads off). Without an explicit
+  `--model` the verified VIR file beside the `.poisd` is used (it serves v2 as well); an explicit `--model` always wins; a file that fails the pinned hashes is never run.
+  HiveOS: `h-run.sh` does the same in `/hive/miners/custom/vela-model`; a `--model` in "Extra config arguments" wins and disables it.
+- Safety: a PoI v4 self-test (x0 and R of three reference vectors, byte for byte) runs at the first v4 job and again every 5 minutes; every share is re-run alone before it is sent and x0 AND R
+  are compared (a difference is an INTEGRITY error; cost 1/share-difficulty of the time, 0.05 % at difficulty 2048); any failure stops v4 on that GPU, never sends a wrong share.
+  Out of memory in v4 is a clean "v4 unavailable on this GPU: <reason>" pause with a retry every 30 s, not a crash. The v4 batch is sized from the measured attempt time (1 attempt per call at ~0.06 s) so a new block is picked up at once.
+- The slowdown watchdog learns a new inf/s baseline when the job's PoI version changes (else the speed drop at block 15,000 would look like a slow GPU).
+- API: `v4 {supported, reason, vir_model, job_poi_version, gpus[]}` in `/` and `/summary`, `hashrate.poi_version`, `pool.expected_share_interval_s`, metric `ffgv_v4_supported`, the log line shows `[PoI v4]`;
+  HiveOS stats get a `v4` (0/1) key, existing fields unchanged. The log warns at start if an engine developer variable (`VT_*`, `VG_*`) is set in the environment (they change the kernels; not for production).
+- Not in 0.5.0: the proof builder (AriaPool / solo on v4), AMD on v4, re-measured lane tables and auto-undervolt presets for v4 (the v4 work is ALU-heavier: the clock / undervolt presets were measured on v2;
+  auto-uv is judged by the canary and integrity checks, not by inf/s).
+
 ## 0.4.6 — 2026-11-12
 
 Two lanes where they pay off, a larger batch on the RTX 3080 Ti, a full fix of the second lane of the engine, and the guards around it. The math of the

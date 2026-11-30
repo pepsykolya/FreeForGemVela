@@ -19,6 +19,11 @@ $ModelSha = 'ba38ab96b3398e22ea631d8a457350f91833e57463199d063663308513651f36'
 $ModelSize = 1187585285
 $ModelUrls = @('https://huggingface.co/valereseach/vela-sd-turbo-int-v2/resolve/main/sd-turbo-int.poisd',
                'https://dl.ariabrain.com/vela-dl/sd-turbo-int.poisd')
+# 0.5.0 Vela Fork-M (PoI v4 at block 15,000): the VIR form of the same weights, used for v2 and v4 once it is checked (size + sha256)
+$VirName = 'sd-turbo-int.vir'
+$VirSha = '80c548386b613378cd6377319e28c38e8881487551ea6606611ed189381ddf17'
+$VirSize = 1187715968
+$VirUrls = @('https://vela.suprnova.cc/dl/sd-turbo-int.vir')
 
 if ($root -match '\s|[^\x00-\x7F]') {
     Write-Host "WARNING: the folder path contains spaces or non-English letters: $root" -ForegroundColor Yellow
@@ -111,10 +116,44 @@ if (-not (ModelOk)) {
     if (-not $done) { Fail "no model: download $ModelName (sha256 $ModelSha) by hand into $root" }
 }
 
+# the VIR model (0.5.0): checked like the .poisd, downloaded with resume (curl -C -); a failure is NOT fatal (PoI v2 only, the miner pauses at the first v4 job);
+# a --model in EXTRA wins and skips this
+$modelArg = $model
+if ($Extra -notmatch '(^|\s)--model(\s|=)') {
+    $vir = Join-Path $root $VirName
+    $virMark = "$vir.ok"
+    function VirOk {
+        if (-not (Test-Path -LiteralPath $vir)) { return $false }
+        $fi = Get-Item -LiteralPath $vir
+        if ($fi.Length -ne $VirSize) { return $false }
+        $stamp = "$($fi.Length) $($fi.LastWriteTimeUtc.Ticks)"
+        if ((Test-Path -LiteralPath $virMark) -and ((Get-Content -LiteralPath $virMark -Raw).Trim() -eq $stamp)) { return $true }
+        Write-Host "checking $VirName (sha256)..."
+        if ((Sha256File $vir) -ne $VirSha) { return $false }
+        Set-Content -LiteralPath $virMark -Value $stamp
+        return $true
+    }
+    if (-not (VirOk)) {
+        $vpart = "$vir.part"
+        foreach ($u in $VirUrls) {
+            Write-Host "downloading the Fork-M model $VirName (1.19 GB, for PoI v4 at block 15,000) from $u ..."
+            $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
+            try {
+                if ($curl) { & $curl.Source -L --fail --retry 3 -C - -o $vpart $u; if ($LASTEXITCODE -ne 0) { throw "curl exit code $LASTEXITCODE" } }
+                else { Remove-Item -LiteralPath $vpart -ErrorAction SilentlyContinue; $ProgressPreference = 'SilentlyContinue'; Invoke-WebRequest -Uri $u -OutFile $vpart -UseBasicParsing }
+                if ((Get-Item -LiteralPath $vpart).Length -ne $VirSize -or (Sha256File $vpart) -ne $VirSha) { Remove-Item -LiteralPath $vpart -ErrorAction SilentlyContinue; throw 'size / sha256 differ: deleted' }
+                Move-Item -LiteralPath $vpart -Destination $vir -Force
+            } catch { Write-Host "  failed: $_" -ForegroundColor Yellow }
+            if (VirOk) { break }
+        }
+    }
+    if (VirOk) { $modelArg = $vir } else { Write-Host "WARNING: no $VirName - mining PoI v2 only; the miner pauses at the first v4 job (block 15,000). Put the file (sha256 $VirSha) into $root." -ForegroundColor Yellow }
+}
+
 # arguments
 $a = @()
 foreach ($p in $pools) { $a += @('--pool', $p) }
-$a += @('--user', "$Wallet.$Worker", '--model', $model)
+$a += @('--user', "$Wallet.$Worker", '--model', $modelArg)
 if ($Password) { $a += @('--pass', $Password) }
 if ($Devices) { $a += @('--devices', $Devices) }
 $needAdmin = $false

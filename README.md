@@ -1,8 +1,9 @@
-# FreeForGemVela (ffgv) 0.4.6
+# FreeForGemVela (ffgv) 0.5.0
 
 Native GPU miner for **VELA** (Proof-of-Inference, integer sd-turbo) on NVIDIA RTX 30 / 40 / 50 and, new in 0.4.4 (Windows first),
 AMD Radeon RX 6800 / 6800 XT / 6900 XT / 6950 XT (Navi 21, Windows). HiveOS and Windows packages. Dev fee **1%**. Русская версия — [README.ru.md](README.ru.md).
 
+- **0.5.0: Vela Fork-M (PoI v4) at block 15,000.** Before the fork nothing changes; after it v4 jobs are mined (about 2.3-2.6x the time per attempt: the chain rule), on suprnova; AriaPool / solo pause on v4. Needs 6.5 GB VRAM and the VIR model (downloaded by the miner). See MANUAL section 4d.
 - Every share is computed bit-exact to the VELA node's consensus code and re-checked before it is sent.
 - Built-in auto-undervolt checked by consensus canaries (an undervolted GPU on VELA first computes a *wrong* result
   without crashing, so the miner tests every setting byte for byte against known results).
@@ -12,14 +13,14 @@ AMD Radeon RX 6800 / 6800 XT / 6900 XT / 6950 XT (Navi 21, Windows). HiveOS and 
 
 ## Download
 
-Release page: https://github.com/pepsykolya/FreeForGemVela/releases/tag/v0.4.6
+Release page: https://github.com/pepsykolya/FreeForGemVela/releases/tag/v0.5.0
 
 | package | file |
 |---|---|
-| HiveOS (custom miner) | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.4.6/ffgv-hive-0.4.6.tar.gz |
-| Linux x86_64 | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.4.6/ffgv-0.4.6-linux-x86_64.tar.gz |
-| Windows x64 | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.4.6/ffgv-0.4.6-windows-x64.zip |
-| checksums | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.4.6/SHA256SUMS |
+| HiveOS (custom miner) | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/ffgv-hive-0.5.0.tar.gz |
+| Linux x86_64 | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/ffgv-0.5.0-linux-x86_64.tar.gz |
+| Windows x64 | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/ffgv-0.5.0-windows-x64.zip |
+| checksums | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/SHA256SUMS |
 
 The miner binary is `ffgv` (`ffgv.exe` on Windows).
 
@@ -80,6 +81,7 @@ HiveOS flight sheet (with a ready one to import): [HIVEOS.md](HIVEOS.md) · chan
   Memory offset (`--moffset`, auto-undervolt of memory) needs R555 or newer.
 - Linux x86_64 (HiveOS or any glibc distribution) or Windows 10/11 x64.
 - Clock control and undervolt need root (HiveOS runs miners as root) or "Run as administrator" on Windows.
+- PoI v4 (0.5.0): sm_75 or newer with 6.5 GB of VRAM or more; the VIR model `sd-turbo-int.vir` (1,187,715,968 bytes, sha256 `80c548386b613378cd6377319e28c38e8881487551ea6606611ed189381ddf17`) from https://vela.suprnova.cc/dl/sd-turbo-int.vir, downloaded next to the `.poisd` by the miner and the start scripts.
 - The model `sd-turbo-int.poisd` (1.19 GB, 1 187 585 285 bytes). The start scripts download it once and check it:
   - https://huggingface.co/valereseach/vela-sd-turbo-int-v2/resolve/main/sd-turbo-int.poisd (official)
   - https://dl.ariabrain.com/vela-dl/sd-turbo-int.poisd (mirror)
@@ -161,7 +163,7 @@ Miner **Custom** → Setup Miner Config:
 | field | value |
 |---|---|
 | Miner name | `ffgv-hive` (filled in from the URL) |
-| Installation URL | `https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.4.6/ffgv-hive-0.4.6.tar.gz` |
+| Installation URL | `https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/ffgv-hive-0.5.0.tar.gz` |
 | Hash algorithm | `vela` |
 | Wallet and worker template | `%WAL%.%WORKER_NAME%` |
 | Pool URL | see the pool examples below (several, space separated = failover) |
@@ -181,7 +183,7 @@ profile's values back. The HiveOS dashboard reads speed, temperatures, fans, acc
 
 ## Windows
 
-1. Unpack `ffgv-0.4.6-windows-x64.zip` to a folder without spaces, e.g. `C:\FreeForGemVela`.
+1. Unpack `ffgv-0.5.0-windows-x64.zip` to a folder without spaces, e.g. `C:\FreeForGemVela`.
 2. Right-click `start.bat` → Edit: set `WALLET` to **your** address (the example address is the developer's), `POOL`, `WORKER`,
    optionally `MODE=balance`.
 3. Run `start.bat` (as administrator if you use `MODE`, `AUTO_UV` or clock settings). The first start downloads the model
@@ -249,7 +251,7 @@ throttling or a slowdown of most GPUs at once is only logged; `--no-watchdog` tu
 ## Other options
 
 ```
---devices 0,1          GPUs to use (nvidia-smi / PCI order)        --batch N, --lanes N   (0 = auto; auto = 2 lanes on an RTX 3070, an RTX 4070 Ti and a CMP 50HX, else 1; --lanes 1 = off)
+--devices 0,1          GPUs to use (nvidia-smi / PCI order)        --batch N, --lanes N   (0 = auto; auto = 2 lanes on an RTX 3070, an RTX 4070 Ti and a CMP 50HX when no PoI v4 model is loaded, 1 on a card that can mine PoI v4 (0.5.0) and elsewhere; --lanes 1 = off)
 --lane-sync auto|on|off  2+ lanes of a card start every batch together (auto = on where it helps: RTX 3070, 3070 Laptop); MANUAL §4b
 --lock-cclock MHz      --lock-mclock MHz   --moffset MHz   --pl W   (one value for all GPUs or a list per GPU)
 --uv-offset MHz        fixed core offset (checked the same way)    --uv-min / --uv-max / --uv-step MHz (per GPU too)

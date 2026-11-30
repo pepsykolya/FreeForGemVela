@@ -34,7 +34,8 @@ else
     --argjson temp "$(printf '%s\n' "${_t[@]}" | jq -sc .)" \
     --argjson fan "$(printf '%s\n' "${_f[@]}" | jq -sc .)" \
     --argjson bus "$(printf '%s\n' "${_b[@]}" | jq -sc .)" \
+    --argjson v4 "$(jq -c '(.v4.supported // false) | if . then 1 else 0 end' <<< "$_j" 2>/dev/null || echo 0)" \
     --arg ver "$_ver" --arg algo "$CUSTOM_ALGO" \
     --argjson up "$(jq -r .uptime <<< "$_j")" --argjson acc "$(jq -r .accepted <<< "$_j")" --argjson rej "$(jq -r .rejected <<< "$_j")" \
-    '{hs: $hs, hs_units: "hs", temp: $temp, fan: $fan, uptime: $up, ver: $ver, ar: [$acc, $rej], algo: $algo, bus_numbers: $bus}')
+    '{hs: $hs, hs_units: "hs", temp: $temp, fan: $fan, uptime: $up, ver: $ver, ar: [$acc, $rej], algo: $algo, bus_numbers: $bus, v4: $v4}')
 fi

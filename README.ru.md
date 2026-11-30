@@ -1,7 +1,9 @@
-# FreeForGemVela (ffgv) 0.4.6
+# FreeForGemVela (ffgv) 0.5.0
 
 Собственный GPU-майнер для **VELA** (Proof-of-Inference, целочисленный sd-turbo) на NVIDIA RTX 30 / 40 / 50 (и CMP 50HX) и на AMD Radeon RX 6800 / 6800 XT / 6900 XT / 6950 XT (Navi 21, Windows).
 Пакеты для HiveOS, Linux и Windows. Комиссия разработчика **1%**. English — [README.md](README.md).
+
+**0.5.0: Vela Fork-M (PoI v4) на блоке 15 000.** До форка ничего не меняется; после него майнятся задания v4 (попытка в 2,3-2,6 раза дольше: правило сети), на suprnova; AriaPool / solo на v4 на паузе. Нужно 6,5 ГБ VRAM и VIR-модель (майнер скачивает сам). См. MANUAL, раздел 4г.
 
 - Каждая шара считается побитно так же, как консенсус-код ноды VELA, и перед отправкой перепроверяется.
 - Встроенный автоандервольт с проверкой консенсус-канарейками. На VELA карта с перебором андервольта сначала считает
@@ -12,14 +14,14 @@
 
 ## Скачать
 
-Страница релиза: https://github.com/pepsykolya/FreeForGemVela/releases/tag/v0.4.6
+Страница релиза: https://github.com/pepsykolya/FreeForGemVela/releases/tag/v0.5.0
 
 | пакет | файл |
 |---|---|
-| HiveOS (custom miner) | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.4.6/ffgv-hive-0.4.6.tar.gz |
-| Linux x86_64 | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.4.6/ffgv-0.4.6-linux-x86_64.tar.gz |
-| Windows x64 | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.4.6/ffgv-0.4.6-windows-x64.zip |
-| контрольные суммы | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.4.6/SHA256SUMS |
+| HiveOS (custom miner) | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/ffgv-hive-0.5.0.tar.gz |
+| Linux x86_64 | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/ffgv-0.5.0-linux-x86_64.tar.gz |
+| Windows x64 | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/ffgv-0.5.0-windows-x64.zip |
+| контрольные суммы | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/SHA256SUMS |
 
 Бинарник майнера — `ffgv` (`ffgv.exe` в Windows).
 
@@ -80,6 +82,7 @@ RTX 3080 Ti: Windows 10, драйвер 591.59, Windows-пакет, запуск
   Офсет памяти (`--moffset`, андервольт памяти) — драйвер R555 и новее.
 - Linux x86_64 (HiveOS или любой дистрибутив на glibc) или Windows 10/11 x64.
 - Управление частотами и андервольт требуют root (HiveOS запускает майнеры от root) или «Запуск от имени администратора» в Windows.
+- PoI v4 (0.5.0): sm_75 или новее с 6,5 ГБ VRAM и больше; VIR-модель `sd-turbo-int.vir` (1 187 715 968 байт, sha256 `80c548386b613378cd6377319e28c38e8881487551ea6606611ed189381ddf17`) с https://vela.suprnova.cc/dl/sd-turbo-int.vir, майнер и скрипты запуска скачивают её рядом с `.poisd`.
 - Модель `sd-turbo-int.poisd` (1.19 ГБ, 1 187 585 285 байт). Скрипты запуска сами скачивают её один раз и проверяют:
   - https://huggingface.co/valereseach/vela-sd-turbo-int-v2/resolve/main/sd-turbo-int.poisd (официальный источник)
   - https://dl.ariabrain.com/vela-dl/sd-turbo-int.poisd (зеркало)
@@ -161,7 +164,7 @@ RTX 3080 Ti: Windows 10, драйвер 591.59, Windows-пакет, запуск
 | поле | значение |
 |---|---|
 | Miner name | `ffgv-hive` (подставится из URL) |
-| Installation URL | `https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.4.6/ffgv-hive-0.4.6.tar.gz` |
+| Installation URL | `https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/ffgv-hive-0.5.0.tar.gz` |
 | Hash algorithm | `vela` |
 | Wallet and worker template | `%WAL%.%WORKER_NAME%` |
 | Pool URL | см. примеры пулов ниже (несколько через пробел — резервные) |
@@ -181,7 +184,7 @@ OC-профиля. Панель HiveOS берёт скорость, темпер
 
 ## Windows
 
-1. Распакуйте `ffgv-0.4.6-windows-x64.zip` в папку без пробелов, например `C:\FreeForGemVela`.
+1. Распакуйте `ffgv-0.5.0-windows-x64.zip` в папку без пробелов, например `C:\FreeForGemVela`.
 2. Правой кнопкой по `start.bat` → «Изменить»: впишите в `WALLET` **свой** адрес (в примере стоит адрес разработчика),
    `POOL`, `WORKER`, при желании `MODE=balance`.
 3. Запустите `start.bat` (от администратора, если используете `MODE`, `AUTO_UV` или частоты). При первом запуске скачается
@@ -249,7 +252,7 @@ HiveOS / `start.bat` его перезапустили. `--uv-reset` забыв�
 ## Прочие параметры
 
 ```
---devices 0,1          какие карты (порядок nvidia-smi / PCI)      --batch N, --lanes N   (0 = авто; авто = 2 лейны на RTX 3070, RTX 4070 Ti и CMP 50HX, иначе 1; --lanes 1 = выкл.)
+--devices 0,1          какие карты (порядок nvidia-smi / PCI)      --batch N, --lanes N   (0 = авто; авто = 2 лейны на RTX 3070, RTX 4070 Ti и CMP 50HX, если модель PoI v4 не загружена; 1 на карте, способной к PoI v4 (0.5.0), и в остальных случаях; --lanes 1 = выкл.)
 --lane-sync auto|on|off  лейны карты запускают каждый батч одновременно (auto = там, где это помогает: RTX 3070, 3070 Laptop); MANUAL §4б
 --lock-cclock МГц      --lock-mclock МГц   --moffset МГц   --pl Вт   (одно значение на все карты или список по картам)
 --uv-offset МГц        фиксированный офсет ядра (с той же проверкой)   --uv-min / --uv-max / --uv-step МГц (и по картам)

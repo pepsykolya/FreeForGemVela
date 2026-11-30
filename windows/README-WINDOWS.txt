@@ -3,7 +3,7 @@ FreeForGemVela (ffgv) for Windows - GPU miner for VELA (Proof-of-Inference)
 
 1. Unpack the whole folder to a path without spaces, e.g. C:\FreeForGemVela
 2. Right-click start.bat -> Edit: put YOUR vela1... address into WALLET, choose POOL (several = failover), WORKER.
-3. Double-click start.bat. The first start downloads the model sd-turbo-int.poisd (1.19 GB, checked by sha256).
+3. Double-click start.bat. The first start downloads the models sd-turbo-int.poisd and (0.5.0, for PoI v4) sd-turbo-int.vir (1.19 GB each, checked by sha256).
    The console window is the log (no log files). Ctrl+C stops the miner; your GPU settings are put back.
 
 Needs: NVIDIA RTX 30 series or newer, 6+ GB VRAM (8 GB recommended), a recent NVIDIA driver.
