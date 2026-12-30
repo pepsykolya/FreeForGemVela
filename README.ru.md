@@ -1,7 +1,11 @@
-# FreeForGemVela (ffgv) 0.5.0
+# FreeForGemVela (ffgv) 0.5.3
 
 Собственный GPU-майнер для **VELA** (Proof-of-Inference, целочисленный sd-turbo) на NVIDIA RTX 30 / 40 / 50 (и CMP 50HX) и на AMD Radeon RX 6800 / 6800 XT / 6900 XT / 6950 XT (Navi 21, Windows).
 Пакеты для HiveOS, Linux и Windows. Комиссия разработчика **1%**. English — [README.md](README.md).
+
+**0.5.3: новый движок PoI v4, две ленты v4 на карту.** RTX 3070 на пуле: 24,90 попыток/с при 154 Вт против 14,5–14,7 при ~111 Вт у 0.5.2 (+70 % скорости, −19 % энергии на попытку), результат побитно тот же. Карты, где свободно ~5,1 ГБ, ведут две ленты (`--v4-lanes`); карты 6 ГБ — одну.
+
+**0.5.2: шлюз инференса Vela (Vela Core 0.3.5) на блоке 22 400.** Задание может нести промпт задачи шлюза; майнинг и шары не меняются. Задание пула с промптом, который не может нести блок, пропускается (соединение остаётся). Новое: флаги в любом написании (`-w` — воркер), `--stats-file` (JSON, схема ffgv-stats-v1), проверка кошелька. Обновитесь до блока 22 400.
 
 **0.5.0: Vela Fork-M (PoI v4) на блоке 15 000.** До форка ничего не меняется; после него майнятся задания v4 (попытка в 2,3-2,6 раза дольше: правило сети), на suprnova; AriaPool / solo на v4 на паузе. Нужно 6,5 ГБ VRAM и VIR-модель (майнер скачивает сам). См. MANUAL, раздел 4г.
 
@@ -14,14 +18,14 @@
 
 ## Скачать
 
-Страница релиза: https://github.com/pepsykolya/FreeForGemVela/releases/tag/v0.5.0
+Страница релиза: https://github.com/pepsykolya/FreeForGemVela/releases/tag/v0.5.3
 
 | пакет | файл |
 |---|---|
-| HiveOS (custom miner) | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/ffgv-hive-0.5.0.tar.gz |
-| Linux x86_64 | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/ffgv-0.5.0-linux-x86_64.tar.gz |
-| Windows x64 | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/ffgv-0.5.0-windows-x64.zip |
-| контрольные суммы | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/SHA256SUMS |
+| HiveOS (custom miner) | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.3/ffgv-hive-0.5.3.tar.gz |
+| Linux x86_64 | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.3/ffgv-0.5.3-linux-x86_64.tar.gz |
+| Windows x64 | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.3/ffgv-0.5.3-windows-x64.zip |
+| контрольные суммы | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.3/SHA256SUMS |
 
 Бинарник майнера — `ffgv` (`ffgv.exe` в Windows).
 
@@ -82,11 +86,10 @@ RTX 3080 Ti: Windows 10, драйвер 591.59, Windows-пакет, запуск
   Офсет памяти (`--moffset`, андервольт памяти) — драйвер R555 и новее.
 - Linux x86_64 (HiveOS или любой дистрибутив на glibc) или Windows 10/11 x64.
 - Управление частотами и андервольт требуют root (HiveOS запускает майнеры от root) или «Запуск от имени администратора» в Windows.
-- PoI v4 (0.5.0): sm_75 или новее с 6,5 ГБ VRAM и больше; VIR-модель `sd-turbo-int.vir` (1 187 715 968 байт, sha256 `80c548386b613378cd6377319e28c38e8881487551ea6606611ed189381ddf17`) с https://vela.suprnova.cc/dl/sd-turbo-int.vir, майнер и скрипты запуска скачивают её рядом с `.poisd`.
-- Модель `sd-turbo-int.poisd` (1.19 ГБ, 1 187 585 285 байт). Скрипты запуска сами скачивают её один раз и проверяют:
-  - https://huggingface.co/valereseach/vela-sd-turbo-int-v2/resolve/main/sd-turbo-int.poisd (официальный источник)
-  - https://dl.ariabrain.com/vela-dl/sd-turbo-int.poisd (зеркало)
-  - sha256 `ba38ab96b3398e22ea631d8a457350f91833e57463199d063663308513651f36`
+- PoI v4 (0.5.0): sm_75 или новее с 6,5 ГБ VRAM и больше; VIR-модель `sd-turbo-int.vir` (1 187 715 968 байт, sha256 `80c548386b613378cd6377319e28c38e8881487551ea6606611ed189381ddf17`) — единственная модель (0.5.2: старая `sd-turbo-int.poisd` не нужна и не скачивается). Майнер скачивает её один раз (докачка; источник медленнее 2 МБ/с уступает следующему):
+  - https://huggingface.co/velaresearch/vela-sd-turbo-int-v2-vir (Vela)
+  - https://huggingface.co/valereseach/vela-sd-turbo-int-v2-vir
+  - https://vela.suprnova.cc/dl/sd-turbo-int.vir (зеркало пула)
 
 ## AMD Radeon (новое в 0.4.4)
 
@@ -164,7 +167,7 @@ RTX 3080 Ti: Windows 10, драйвер 591.59, Windows-пакет, запуск
 | поле | значение |
 |---|---|
 | Miner name | `ffgv-hive` (подставится из URL) |
-| Installation URL | `https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/ffgv-hive-0.5.0.tar.gz` |
+| Installation URL | `https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.3/ffgv-hive-0.5.3.tar.gz` |
 | Hash algorithm | `vela` |
 | Wallet and worker template | `%WAL%.%WORKER_NAME%` |
 | Pool URL | см. примеры пулов ниже (несколько через пробел — резервные) |
@@ -184,7 +187,7 @@ OC-профиля. Панель HiveOS берёт скорость, темпер
 
 ## Windows
 
-1. Распакуйте `ffgv-0.5.0-windows-x64.zip` в папку без пробелов, например `C:\FreeForGemVela`.
+1. Распакуйте `ffgv-0.5.3-windows-x64.zip` в папку без пробелов, например `C:\FreeForGemVela`.
 2. Правой кнопкой по `start.bat` → «Изменить»: впишите в `WALLET` **свой** адрес (в примере стоит адрес разработчика),
    `POOL`, `WORKER`, при желании `MODE=balance`.
 3. Запустите `start.bat` (от администратора, если используете `MODE`, `AUTO_UV` или частоты). При первом запуске скачается

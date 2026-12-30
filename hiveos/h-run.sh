@@ -29,62 +29,19 @@ if [[ " $CFG " == *" --cmp-unlock-driver "* || " $CFG " == *" cmp-unlock-driver 
   ./ffgv --cmp-driver || echo "ffgv: --cmp-driver returned $? — keeping the current driver, mining continues"
 fi
 
-# the model (1.19 GB, not in the package): one copy per rig in /hive/miners/custom/vela-model, checked by sha256.
-# An explicit  --model FILE  in "Extra config arguments" wins: nothing below is downloaded or passed then.
+# the model (1.19 GB, not in the package): one copy per rig in /hive/miners/custom/vela-model. 0.5.2: since Fork-M (block 15,000) only
+# sd-turbo-int.vir is mined (it serves v2 and v4); the old sd-turbo-int.poisd is not needed and not downloaded (one left there from 0.5.1 can be
+# deleted). ffgv downloads the .vir itself when it is missing: three sources, a slow one is left for the next, a break is continued, size and
+# sha256 checked. An explicit  --model FILE  in "Extra config arguments" wins.
 MODEL_ARGS=()
-EXPLICIT_MODEL=0
-[[ " $CFG " == *" --model "* || " $CFG " == *" --model="* ]] && EXPLICIT_MODEL=1
 MODEL_DIR=/hive/miners/custom/vela-model
-MODEL=$MODEL_DIR/sd-turbo-int.poisd
-MODEL_SHA=ba38ab96b3398e22ea631d8a457350f91833e57463199d063663308513651f36
-MODEL_URLS="https://huggingface.co/valereseach/vela-sd-turbo-int-v2/resolve/main/sd-turbo-int.poisd https://dl.ariabrain.com/vela-dl/sd-turbo-int.poisd"
-# Fork-M (PoI v4, block 15,000): the VIR form of the same weights, next to the .poisd. v2 works with it too (the same engine call), so when it is
-# there and its size and sha256 are right it is the model; if it cannot be had, the .poisd and v2 only (the miner then pauses at the first v4 job)
-VIR=$MODEL_DIR/sd-turbo-int.vir
-VIR_SHA=80c548386b613378cd6377319e28c38e8881487551ea6606611ed189381ddf17
-VIR_BYTES=1187715968
-VIR_URLS="${FFGV_VIR_URL:-https://vela.suprnova.cc/dl/sd-turbo-int.vir}"
 mkdir -p "$MODEL_DIR"
-if [[ $EXPLICIT_MODEL == 1 ]]; then
+if [[ " $CFG " == *" --model "* || " $CFG " == *" --model="* ]]; then
   echo "ffgv: --model given in the flight sheet: using it as it is"
 else
-if [[ ! -f $MODEL.ok ]] || [[ ! -f $MODEL ]]; then
-  ok=0
-  if [[ -f $MODEL ]] && [[ $(sha256sum "$MODEL" | cut -c1-64) == $MODEL_SHA ]]; then ok=1; fi
-  for u in $MODEL_URLS; do
-    [[ $ok == 1 ]] && break
-    echo "ffgv: downloading the model (1.19 GB) from $u"
-    rm -f "$MODEL.part"
-    if wget -q --show-progress -O "$MODEL.part" "$u" && [[ $(sha256sum "$MODEL.part" | cut -c1-64) == $MODEL_SHA ]]; then
-      mv -f "$MODEL.part" "$MODEL"; ok=1
-    else
-      echo "ffgv: download from $u failed or sha256 differs"
-    fi
-  done
-  [[ $ok == 1 ]] || { echo "ffgv: no model - put sd-turbo-int.poisd (sha256 $MODEL_SHA) into $MODEL_DIR"; sleep 60; exit 1; }
-  touch "$MODEL.ok"
+  MODEL_ARGS=(--model "$MODEL_DIR/sd-turbo-int.vir")
 fi
-MODEL_ARGS=(--model "$MODEL")
-# the VIR file: checked once (size + sha256, then a .ok marker with the size and mtime), downloaded with resume (wget -c); never fatal
-vir_ok() { [[ -f $VIR && -f $VIR.ok && $(stat -c %s "$VIR") == $VIR_BYTES && $(stat -c %Y "$VIR") == $(cat "$VIR.ok" 2>/dev/null) ]]; }
-if ! vir_ok; then
-  rm -f "$VIR.ok"
-  ok=0
-  if [[ -f $VIR && $(stat -c %s "$VIR") == $VIR_BYTES && $(sha256sum "$VIR" | cut -c1-64) == $VIR_SHA ]]; then ok=1; fi
-  for u in $VIR_URLS; do
-    [[ $ok == 1 ]] && break
-    echo "ffgv: downloading the Fork-M model sd-turbo-int.vir (1.19 GB, for PoI v4 at block 15,000) from $u"
-    wget -q --show-progress -c -O "$VIR.part" "$u" || echo "ffgv: wget stopped (the part file is kept and continued next time)"
-    if [[ -f $VIR.part && $(stat -c %s "$VIR.part") == $VIR_BYTES && $(sha256sum "$VIR.part" | cut -c1-64) == $VIR_SHA ]]; then
-      mv -f "$VIR.part" "$VIR"; ok=1
-    elif [[ -f $VIR.part && $(stat -c %s "$VIR.part") -ge $VIR_BYTES ]]; then
-      echo "ffgv: the downloaded VIR file has the wrong size / sha256: deleted"; rm -f "$VIR.part"
-    fi
-  done
-  if [[ $ok == 1 ]]; then stat -c %Y "$VIR" > "$VIR.ok"; else echo "ffgv: no VIR model - mining PoI v2 only (put sd-turbo-int.vir, sha256 $VIR_SHA, into $MODEL_DIR)"; fi
-fi
-vir_ok && MODEL_ARGS=(--model "$VIR")
-fi
+[[ -n ${FFGV_VIR_URL:-} ]] && export FFGV_VIR_URLS="$FFGV_VIR_URL"
 
 # tee -i: `miner stop` sends SIGINT to the whole pipeline; tee must outlive the miner so that its shutdown (the owner's
 # offsets/clocks put back) is logged

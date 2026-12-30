@@ -1,8 +1,10 @@
-# FreeForGemVela (ffgv) 0.5.0
+# FreeForGemVela (ffgv) 0.5.3
 
 Native GPU miner for **VELA** (Proof-of-Inference, integer sd-turbo) on NVIDIA RTX 30 / 40 / 50 and, new in 0.4.4 (Windows first),
 AMD Radeon RX 6800 / 6800 XT / 6900 XT / 6950 XT (Navi 21, Windows). HiveOS and Windows packages. Dev fee **1%**. Русская версия — [README.ru.md](README.ru.md).
 
+- **0.5.3: new PoI v4 engine, two v4 lanes per card.** RTX 3070 on the pool: 24.90 attempts/s at 154 W against 14.5–14.7 at ~111 W with 0.5.2 (+70 % speed, −19 % energy per attempt), every result byte for byte the same. Cards with ~5.1 GB free run two lanes (`--v4-lanes`); 6 GB cards one.
+- **0.5.2: Vela inference gateway (Vela Core 0.3.5) at block 22,400.** Jobs may carry a gateway task's prompt; mining and shares are unchanged. A pool job whose prompt no block can carry is skipped (the connection stays). New: options in any spelling (`-w` = worker), `--stats-file` (JSON, schema ffgv-stats-v1), wallet check. Update before block 22,400.
 - **0.5.0: Vela Fork-M (PoI v4) at block 15,000.** Before the fork nothing changes; after it v4 jobs are mined (about 2.3-2.6x the time per attempt: the chain rule), on suprnova; AriaPool / solo pause on v4. Needs 6.5 GB VRAM and the VIR model (downloaded by the miner). See MANUAL section 4d.
 - Every share is computed bit-exact to the VELA node's consensus code and re-checked before it is sent.
 - Built-in auto-undervolt checked by consensus canaries (an undervolted GPU on VELA first computes a *wrong* result
@@ -13,14 +15,14 @@ AMD Radeon RX 6800 / 6800 XT / 6900 XT / 6950 XT (Navi 21, Windows). HiveOS and 
 
 ## Download
 
-Release page: https://github.com/pepsykolya/FreeForGemVela/releases/tag/v0.5.0
+Release page: https://github.com/pepsykolya/FreeForGemVela/releases/tag/v0.5.3
 
 | package | file |
 |---|---|
-| HiveOS (custom miner) | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/ffgv-hive-0.5.0.tar.gz |
-| Linux x86_64 | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/ffgv-0.5.0-linux-x86_64.tar.gz |
-| Windows x64 | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/ffgv-0.5.0-windows-x64.zip |
-| checksums | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/SHA256SUMS |
+| HiveOS (custom miner) | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.3/ffgv-hive-0.5.3.tar.gz |
+| Linux x86_64 | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.3/ffgv-0.5.3-linux-x86_64.tar.gz |
+| Windows x64 | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.3/ffgv-0.5.3-windows-x64.zip |
+| checksums | https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.3/SHA256SUMS |
 
 The miner binary is `ffgv` (`ffgv.exe` on Windows).
 
@@ -81,11 +83,10 @@ HiveOS flight sheet (with a ready one to import): [HIVEOS.md](HIVEOS.md) · chan
   Memory offset (`--moffset`, auto-undervolt of memory) needs R555 or newer.
 - Linux x86_64 (HiveOS or any glibc distribution) or Windows 10/11 x64.
 - Clock control and undervolt need root (HiveOS runs miners as root) or "Run as administrator" on Windows.
-- PoI v4 (0.5.0): sm_75 or newer with 6.5 GB of VRAM or more; the VIR model `sd-turbo-int.vir` (1,187,715,968 bytes, sha256 `80c548386b613378cd6377319e28c38e8881487551ea6606611ed189381ddf17`) from https://vela.suprnova.cc/dl/sd-turbo-int.vir, downloaded next to the `.poisd` by the miner and the start scripts.
-- The model `sd-turbo-int.poisd` (1.19 GB, 1 187 585 285 bytes). The start scripts download it once and check it:
-  - https://huggingface.co/valereseach/vela-sd-turbo-int-v2/resolve/main/sd-turbo-int.poisd (official)
-  - https://dl.ariabrain.com/vela-dl/sd-turbo-int.poisd (mirror)
-  - sha256 `ba38ab96b3398e22ea631d8a457350f91833e57463199d063663308513651f36`
+- PoI v4 (0.5.0): sm_75 or newer with 6.5 GB of VRAM or more; the VIR model `sd-turbo-int.vir` (1,187,715,968 bytes, sha256 `80c548386b613378cd6377319e28c38e8881487551ea6606611ed189381ddf17`) is the only model (0.5.2: the old `sd-turbo-int.poisd` is not needed or downloaded). The miner downloads it once (resume; a source slower than 2 MB/s is left for the next):
+  - https://huggingface.co/velaresearch/vela-sd-turbo-int-v2-vir (Vela)
+  - https://huggingface.co/valereseach/vela-sd-turbo-int-v2-vir
+  - https://vela.suprnova.cc/dl/sd-turbo-int.vir (pool mirror)
 
 ## AMD Radeon (new in 0.4.4)
 
@@ -163,7 +164,7 @@ Miner **Custom** → Setup Miner Config:
 | field | value |
 |---|---|
 | Miner name | `ffgv-hive` (filled in from the URL) |
-| Installation URL | `https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.0/ffgv-hive-0.5.0.tar.gz` |
+| Installation URL | `https://github.com/pepsykolya/FreeForGemVela/releases/download/v0.5.3/ffgv-hive-0.5.3.tar.gz` |
 | Hash algorithm | `vela` |
 | Wallet and worker template | `%WAL%.%WORKER_NAME%` |
 | Pool URL | see the pool examples below (several, space separated = failover) |
@@ -183,7 +184,7 @@ profile's values back. The HiveOS dashboard reads speed, temperatures, fans, acc
 
 ## Windows
 
-1. Unpack `ffgv-0.5.0-windows-x64.zip` to a folder without spaces, e.g. `C:\FreeForGemVela`.
+1. Unpack `ffgv-0.5.3-windows-x64.zip` to a folder without spaces, e.g. `C:\FreeForGemVela`.
 2. Right-click `start.bat` → Edit: set `WALLET` to **your** address (the example address is the developer's), `POOL`, `WORKER`,
    optionally `MODE=balance`.
 3. Run `start.bat` (as administrator if you use `MODE`, `AUTO_UV` or clock settings). The first start downloads the model

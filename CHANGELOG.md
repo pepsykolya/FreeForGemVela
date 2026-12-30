@@ -6,6 +6,108 @@ byte for byte equal to the VELA node's own CPU code). Each engine round was meas
 before it on the same cards, so the steps below are exact; the series of different rounds used slightly different
 bench scripts (±1%).
 
+## 0.5.3 — 31.12.2026
+
+**New PoI v4 engine, two v4 lanes per card.** RTX 3070, lock 1680 MHz, core offset +200, memory +0, power limit 200 W, the same card and
+evening: on the pool (suprnova, TLS) 24.90 attempts/s at 154 W, 6.18 J per attempt, 39 shares accepted, 0 rejected in 10 minutes; ffgv 0.5.2
+14.50–14.66 at ~111 W, 7.6 J (+70 % speed, −19 % energy per attempt). Mock pool, 5 cold starts of 5: 24.84–24.99. Contents: the release
+candidates below.
+- engine: the s9–s22 stand rounds (batched trace with 4 samples per pass, fused GEGLU + hash, quantisation in the producers, ...), every
+  result byte for byte the same as before (v4check f2..f9 at 1 / 4 / 8 samples per pass);
+- two v4 lanes on cards with ~5.1 GB free (8 GB and larger), `--v4-lanes 1 | 2 | auto`; out of memory: 2 lanes → 1 → fewer samples per
+  pass, never a crash; 6 GB cards: 1 lane, 1 sample per pass;
+- `CUDA_DEVICE_MAX_CONNECTIONS=32` set by ffgv for itself unless set (Linux measured; on Windows (WDDM) the effect is not measured);
+- Vela inference gateway (block 22,400) and the block's prompt rule as in 0.5.2.
+
+## 0.5.3-rc2 — release candidate (30.12.2026)
+
+**The two v4 lanes at their fast level in the miner.** RTX 3070, lock 1680 MHz, core offset +200, mock pool: 24.8–24.9 attempts/s at
+~153 W in 240 s cold starts (rc1: 22.1–22.9 at ~139 W); a second RTX 3070 (core +135): 25.3–25.4. Pool numbers: see the rc2 report.
+- the cause of rc1's slow level: the compute streams of the two lanes landed on the same one of the driver's 8 hardware work queues per
+  card (false dependencies between the lanes). ffgv now sets `CUDA_DEVICE_MAX_CONNECTIONS=32` for itself when it is not set (a value you
+  set is kept). Measured on Linux; on Windows (WDDM) the variable is documented by NVIDIA without a platform limit, but its effect there is
+  not measured;
+- the lane 1 restart on a slow level (`FFGV_V4_REROLL`) stays off.
+
+## 0.5.3-rc1 — release candidate (30.12.2026)
+
+**PoI v4 engine of the s9–s22 stand rounds, two v4 lanes per card.** RTX 3070, lock 1680 MHz, core offset +200, mock pool (the
+miner as it mines): two lanes 22.1–22.9 attempts/s at ~139 W; one lane (`--v4-lanes 1`) 21.5 at 136 W; 0.5.3-dev1 engine ~18.2.
+Offline stand (`vtest v4lanes`, the same engine): 25.1 attempts/s at 155 W. In rc1 the two lanes ran at the lower of their two levels
+in the miner (fixed in rc2). Pool numbers: see the rc1 report.
+- engine: GEGLU + its hash in one memory pass, the reshape of a node as an alias, the quantisation of the next GEMM's input done by the
+  producer (attention row finishing, the q / k heads in the GEMM epilogue, the row finishing of ff.net.2), the transformer's residual add in
+  the proj_out epilogue, SHA-256 adds on the FMA pipe; every result byte for byte the same as before (v4check matrix f2..f9 at 1 / 4 / 8
+  samples per pass);
+- two v4 lanes per card when the card has the memory (2 lanes x 4 samples per pass need ~5.1 GB free before the trace context: 8 GB cards
+  and larger); lane 1 shares the trace weights of lane 0, both run calls of 2 passes with a 64 MiB hash window; a lane 1 that does not fit
+  or fails its self-test is said in one line and the card mines with 1 lane; an out-of-memory goes from 2 lanes to 1 first, then down the
+  samples-per-pass ladder; `--v4-lanes 1 | 2 | auto` (`-V4Lanes` of `windows\start.ps1`, HiveOS extra config);
+- an operator of the engine that fails inside the trace (for example out of memory) is an error of the pass, never a result;
+- 6 GB cards: 1 lane, 1 sample per pass, as 0.5.2.
+
+## 0.5.3 — unreleased (dev)
+
+**PoI v4 faster: several attempts per pass of the trace.** Offline bench, RTX 3070, the same card and model: 0.5.2 path
+(1 sample per pass) 13.69 attempts/s; 4 samples per pass 17.02, with 4 passes per call 17.48; 8 samples, 2 passes 18.21. Not yet measured
+on a pool.
+- engine: batched trace (VB samples per pass), channels-last convolutions with their norms, GroupNorm + SiLU fused, exact integer division
+  in the norms (a magic-number divide, checked against `/` on 485 million pairs), every result byte for byte the same as 0.5.2's (v4check
+  matrix, all fixtures);
+- the samples per pass are chosen by the free VRAM before the trace context is made (8 / 6 / 4 / 2 / 1; ~6.5 GB cards stay on 1), an
+  out-of-memory goes one step down at once; a v4 call is a multiple of it, with 2 or more passes when the job interval of the pool allows;
+- `--v4-batch N` (1..8, or `auto`), also `-V4Batch` of `windows\start.ps1` and the HiveOS extra config; the log says the value and the
+  trace's VRAM; new engine calls `vg_v4_set_batch` / `vg_v4_info` (an older engine library still works: 1 sample per pass).
+
+## 0.5.2 — unreleased
+
+**Ready for the Vela inference gateway (Vela Core 0.3.5, mainnet block 22,400, about 31 December 2026).** From that block a job may carry
+the prompt of a gateway task (an inference ordered on the chain) instead of the default prompt, and a block of a height with an active task
+must bind the task in its coinbase (`OP_RETURN "GVTK" || 1 || task id`). The PoI / PoW computation, the model and the share format do not
+change: on a stratum pool (suprnova) the pool puts the task's prompt into the job and the binding into its coinbase, and 0.5.1 already mines
+those jobs. 0.5.2 makes the miner robust around it:
+- a pool job whose prompt no block can carry (empty, more than 75 tokens, a token id the model does not know, a malformed `prompt_script`)
+  is skipped with one line in the log, and the connection stays (0.5.1 ended the session on such a job and met it again after every
+  reconnect); `/summary` counts them (`pool.skipped_jobs`);
+- over RPC (own node, AriaPool) the coinbase gets the template's GVTK binding exactly once, right after the prompt, and none without a task;
+  the template's `prompt_script` is checked against its `prompt_tokens`. (Mining PoI v4 over RPC stays paused, as in 0.5.0: the block
+  needs the zkml proof.)
+- the gateway fields of a template / notify are known to the fork watch (no warning for them); the task of a job is shown in the
+  `new job` line and in `/summary` (`pool.gateway_task`).
+
+Also new:
+- **`--speed-line it`** (off by default): one more line per GPU every 30 s, `GPU0: 13.20 it/s | total 13.20 it/s (1 it = 1 inference)`,
+  for FFG 1.8.19 running ffgv as a third-party miner (it knows `it/s`, not `inf/s`); MANUAL section 7a has the ready FFGD line.
+  From FFG 1.8.20 the speed is read as inf/s without it.
+- **the first start downloads only the model that is mined**: `sd-turbo-int.vir` (1.19 GB). The old `sd-turbo-int.poisd` is not needed
+  since Fork-M (the .vir has the same weights and serves v2 too) and is no longer downloaded by the miner, the Windows start script or
+  HiveOS; a `--model …poisd` of a 0.5.1 setup only names the folder of the .vir (`--no-vir` keeps the old v2-only behaviour). The .vir
+  comes from three sources (Hugging Face velaresearch, Hugging Face valereseach, suprnova): a source slower than 2 MB/s is left for the
+  next after 20 s, the part file is continued there (Range); later rounds take the fastest one seen and do not cut it. The log shows
+  MB, MB/s and the time left, and says how to put the file by hand (`--model PATH`, size, sha256). A .vir in place that is not the pinned
+  file is moved to `.bad` and downloaded again. (A tester's first start on 0.5.2-rc: 1.13 GB of .poisd, then the .vir at 0.1 MB/s from one
+  source: no share in 20 minutes.)
+- **the command line in any spelling**: one or two dashes, any case, `_` or `-`, `--key value` or `--key=value`; the names of other
+  miners (`-o` / `--url`, `-u` / `--wallet`, `-p` / `--password`, `-d` / `--gpu`, `-a` / `--algo`); **`-w` / `--worker NAME`** is the
+  worker (`-u ADDRESS -w NAME` = `-u ADDRESS.NAME`), never the wallet; `--tls` puts the stratum pools on TLS. A mistyped option is taken
+  as the nearest one, an unknown option is skipped, both with a WARNING: the miner starts.
+- **`--stats-file FILE`**: the stats as one JSON file (schema `ffgv-stats-v1`), rewritten every 10 s atomically, for a program that
+  starts ffgv (FreeForGem, FFGD) without polling the API; when the miner exits, the last file says `"state": "stopped"`.
+- the wallet is checked at the start (a VELA bech32 address `vela1...`): a typo or another coin's address gives a WARNING (the pool
+  still has the last word).
+- HiveOS: the message «please update» for a version we marked as recommended after testing it on our rigs (signed marker, one per version,
+  again after 7 days, `--no-update-message`); the HiveOS package is checked for Windows line ends, a syntax error or a missing exec bit
+  in its scripts before it is released (the plain Linux package holds no scripts, as before: `ffgv`, `libvelagpu.so`, the docs).
+
+The engine (`libvelagpu`) is the 0.5.0 / 0.5.1 one, byte for byte.
+
+## 0.5.1 — 2026-12-05
+
+**Hotfix after the activation of Fork-M (block 15,000).** 0.5.0 paused on every Fork-M stratum pool with "FORK: MINING PAUSED: the network / pool uses PoI version 3, this miner implements version 2 only" and "the pool uses the model 4539e064..., this miner has a7fd64b0...", although the GPU self-test and the v4 check had passed.
+Cause: the subscribe answer of the pool names the VIR model with its registry number (`model.version` = 3); the fork watch took that number for the PoI payload version (4 at Fork-M, as `poi_version` of every notify says). Fixed in the fork watch only (the subscribe answer is checked by the model hash
+and x0_size; the PoI version is checked on every notify; the Fork-M notify fields `model_id`, `x0_size`, `block_target` are known). The fork watch is also smarter now: what a pool says (`poi_version`, `model_hash`, new fields, the model in its subscribe answer) is a HINT, not a verdict. When a notify contradicts what the miner knows, it works out the rules from the evidence (the header version with or without the Fork-M flag, the model hash, the Fork-M fields, the height against 15,000), mines under them and says so in the log; while the pool accepts the shares the mismatch is only a warning (repeated every 10 minutes). Five rejected shares in a row (none accepted yet) put those rules to rest for 1, 2, 5, then 10 minutes and the other candidate is tried; when none is left, or this miner cannot mine the rules (no v4 engine), mining pauses with the reason, the next pool of a list takes over, and the miner tries again after the rest. One pool with wrong metadata no longer stops mining.
+Nothing else changed: the engine (`libvelagpu`) is byte for byte the 0.5.0 one. Update and restart.
+
 ## 0.5.0 — 2026-11-30
 
 **Vela Fork-M (PoI payload v4, "zkml-lite") support.** At mainnet block 15,000 (about 4-5 December 2026) the VELA chain moves from payload v2 to v4. 0.5.0 mines both:
